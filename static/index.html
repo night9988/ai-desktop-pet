@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>本地 AI 伴侣</title>
+<style>
+/* ===================== 设计变量 ===================== */
+:root{
+  --bg:        #0d1016;
+  --panel:     rgba(22, 27, 37, .72);
+  --bubble-ai: rgba(255, 255, 255, .055);
+  --text:      #e9eef7;
+  --text-dim:  #8b93a5;
+  --border:    rgba(255, 255, 255, .08);
+  --accent-a:  #5b8cff;
+  --accent-b:  #9b5bff;
+  --danger:    #ff6b6b;
+}
+
+/* ===================== 基础重置 ===================== */
+*{ box-sizing: border-box; }
+html, body{ height: 100%; }
+
+body{
+  margin: 0;
+  font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--text);
+  background:
+    radial-gradient(900px 620px at 12% -8%,  rgba(91,140,255,.20), transparent 62%),
+    radial-gradient(760px 620px at 108% 112%, rgba(155,91,255,.18), transparent 60%),
+    var(--bg);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* ===================== 应用容器 & 视图 ===================== */
+.app{ position: relative; height: 100%; }
+
+.view{
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+}
+.view.active{
+  display: flex;
+  animation: view-in .26s ease both;
+}
+@keyframes view-in{
+  from{ opacity: 0; transform: scale(.995); }
+  to  { opacity: 1; transform: none; }
+}
+
+/* ===================== 主界面 ===================== */
+#view-home{
+  align-items: center;
+  justify-content: center;
+  padding: 32px 24px;
+}
+
+.home-card{
+  width: 100%;
+  max-width: 420px;
+  text-align: center;
+  animation: rise .5s cubic-bezier(.22,.68,.35,1) both;
+}
+@keyframes rise{
+  from{ opacity: 0; transform: translateY(16px); }
+  to  { opacity: 1; transform: none; }
+}
+
+/* —— 光球 —— */
+.orb{
+  position: relative;
+  width: 112px;
+  height: 112px;
+  margin: 0 auto 26px;
+}
+.orb-ring{
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, #5b8cff, #9b5bff, #4dd4ff, #5b8cff);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 4px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 4px));
+  animation: spin 6s linear infinite;
+  filter: drop-shadow(0 0 16px rgba(91,140,255,.75));
+}
+@keyframes spin{ to{ transform: rotate(360deg); } }
+
+.orb-core{
+  position: absolute;
+  inset: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #2a3350, #10141c 72%);
+  box-shadow: inset 0 0 26px rgba(91,140,255,.28);
+  display: grid;
+  place-items: center;
+  animation: breathe 3.6s ease-in-out infinite;
+}
+@keyframes breathe{
+  0%, 100%{ transform: scale(1);    opacity: .92; }
+  50%     { transform: scale(1.045); opacity: 1;  }
+}
+
+/* —— 标题 —— */
+.home-card h1{
+  margin: 0 0 10px;
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: .5px;
+  background: linear-gradient(120deg, #ffffff 10%, #a8c2ff 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.home-card .subtitle{
+  margin: 0 0 34px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--text-dim);
+}
+
+/* —— 主按钮 —— */
+.primary-btn{
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 34px;
+  border: none;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 15.5px;
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+  background: linear-gradient(135deg, var(--accent-a), var(--accent-b));
+  box-shadow: 0 12px 32px rgba(91,140,255,.35);
+  transition: transform .18s ease, box-shadow .18s ease, filter .18s ease;
+}
+.primary-btn:hover{
+  transform: translateY(-2px);
+  filter: brightness(1.07);
+  box-shadow: 0 16px 40px rgba(91,140,255,.45);
+}
+.primary-btn:active{
+  transform: translateY(0) scale(.98);
+}
+
+.home-card .hint{
+  margin: 22px 0 0;
+  font-size: 12px;
+  color: #5f6779;
+}
+
+/* ===================== 聊天界面 ===================== */
+#view-chat{
+  background: linear-gradient(180deg, rgba(255,255,255,.015), transparent 30%);
+}
+
+/* —— 顶栏 —— */
+.chat-header{
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 18px;
+  background: var(--panel);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--border);
+  z-index: 2;
+}
+
+.icon-btn{
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,.04);
+  color: var(--text-dim);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background .18s, color .18s, transform .18s;
+}
+.icon-btn:hover{
+  background: rgba(255,255,255,.09);
+  color: var(--text);
+}
+.icon-btn:active{ transform: scale(.94); }
+
+.avatar{
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, var(--accent-a), var(--accent-b));
+  display: grid;
+  place-items: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: .5px;
+  box-shadow: 0 6px 16px rgba(91,140,255,.35);
+}
+
+.peer-info{ display: flex; flex-direction: column; gap: 3px; }
+.peer-name{ font-size: 14.5px; font-weight: 600; }
+.peer-status{
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+.peer-status .dot{
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 8px rgba(74,222,128,.8);
+}
+
+/* —— 消息滚动区 —— */
+.chat-box{
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 22px 18px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.chat-box::-webkit-scrollbar{ width: 8px; }
+.chat-box::-webkit-scrollbar-track{ background: transparent; }
+.chat-box::-webkit-scrollbar-thumb{
+  background: rgba(255,255,255,.10);
+  border-radius: 99px;
+}
+.chat-box::-webkit-scrollbar-thumb:hover{ background: rgba(255,255,255,.20); }
+
+/* —— 单条消息 —— */
+.msg{
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  animation: msg-in .28s cubic-bezier(.22,.68,.35,1) both;
+}
+@keyframes msg-in{
+  from{ opacity: 0; transform: translateY(9px) scale(.985); }
+  to  { opacity: 1; transform: none; }
+}
+.msg.user{ justify-content: flex-end; }
+
+.msg-avatar{
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  margin-top: 2px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--accent-a), var(--accent-b));
+  display: grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(91,140,255,.3);
+}
+
+.bubble{
+  max-width: 74%;
+  padding: 11px 15px;
+  border-radius: 16px;
+  font-size: 14.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+.msg.ai .bubble{
+  background: var(--bubble-ai);
+  border: 1px solid var(--border);
+  border-bottom-left-radius: 6px;
+  color: #dfe5ef;
+}
+.msg.user .bubble{
+  background: linear-gradient(135deg, #4b7dff, #7a52ff);
+  border-bottom-right-radius: 6px;
+  color: #fff;
+  box-shadow: 0 8px 22px rgba(91,140,255,.25);
+}
+.bubble.error{
+  background: rgba(255,107,107,.10);
+  border: 1px solid rgba(255,107,107,.32);
+  color: #ffb3b3;
+}
+
+/* —— 输入中动画 —— */
+.bubble.typing{
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 15px 16px;
+}
+.bubble.typing span{
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #8b93a5;
+  animation: blink 1.3s infinite ease-in-out;
+}
+.bubble.typing span:nth-child(2){ animation-delay: .18s; }
+.bubble.typing span:nth-child(3){ animation-delay: .36s; }
+@keyframes blink{
+  0%, 80%, 100%{ opacity: .25; transform: translateY(0); }
+  40%          { opacity: 1;   transform: translateY(-3px); }
+}
+
+/* —— 底部输入区 —— */
+.composer{
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 14px 18px calc(14px + env(safe-area-inset-bottom, 0px));
+  background: var(--panel);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-top: 1px solid var(--border);
+}
+
+#input-area{
+  flex: 1 1 auto;
+  min-height: 44px;
+  max-height: 132px;
+  padding: 12px 16px;
+  resize: none;
+  outline: none;
+  overflow-y: auto;
+  font-family: inherit;
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--text);
+  background: rgba(255,255,255,.045);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  transition: border-color .2s, box-shadow .2s, background .2s;
+  user-select: text;
+}
+#input-area::placeholder{ color: #646c7e; }
+#input-area:focus{
+  border-color: rgba(91,140,255,.6);
+  background: rgba(255,255,255,.06);
+  box-shadow: 0 0 0 3px rgba(91,140,255,.14);
+}
+#input-area::-webkit-scrollbar{ width: 6px; }
+#input-area::-webkit-scrollbar-thumb{
+  background: rgba(255,255,255,.15);
+  border-radius: 99px;
+}
+
+.send-btn{
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: 14px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(135deg, var(--accent-a), var(--accent-b));
+  box-shadow: 0 8px 20px rgba(91,140,255,.30);
+  transition: transform .18s ease, filter .18s ease, opacity .18s ease, box-shadow .18s ease;
+}
+.send-btn:hover:not(:disabled){
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+.send-btn:active:not(:disabled){ transform: scale(.94); }
+.send-btn:disabled{
+  opacity: .38;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+/* ===================== 小屏适配 ===================== */
+@media (max-width: 420px){
+  .home-card h1{ font-size: 23px; }
+  .orb{ width: 96px; height: 96px; }
+  .chat-box{ padding: 18px 12px 8px; }
+  .composer{ padding: 12px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .bubble{ max-width: 80%; }
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ==================== 主界面 ==================== -->
+  <section id="view-home" class="view active">
+    <div class="home-card">
+      <div class="orb">
+        <div class="orb-ring"></div>
+        <div class="orb-core">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none"
+               stroke="#7fa8ff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3.2 14 8.9 19.8 11 14 13.1 12 18.8 10 13.1 4.2 11 10 8.9 12 3.2Z"/>
+          </svg>
+        </div>
+      </div>
+
+      <h1>本地 AI 伴侣</h1>
+      <p class="subtitle">安静地待在你的设备里</p>
+
+      <button id="enter-btn" class="primary-btn">
+        <span>开始聊天</span>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+             stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 12h13M13 6l6 6-6 6"/>
+        </svg>
+      </button>
+
+      <p class="hint">模型完全在本地运行 · 数据不会离开这台电脑</p>
+    </div>
+  </section>
+
+  <!-- ==================== 聊天界面 ==================== -->
+  <section id="view-chat" class="view">
+
+    <header class="chat-header">
+      <button id="back-btn" class="icon-btn" title="返回主页" aria-label="返回主页">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+             stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M15 6l-6 6 6 6"/>
+        </svg>
+      </button>
+
+      <div class="avatar">AI</div>
+      <div class="peer-info">
+        <div class="peer-name">AI 伴侣</div>
+        <div class="peer-status"><i class="dot"></i>本地运行中</div>
+      </div>
+    </header>
+
+    <main id="chat-box" class="chat-box"></main>
+
+    <footer class="composer">
+      <textarea id="input-area" rows="1" placeholder="请输入（Enter 发送 / Shift+Enter 换行）"></textarea>
+      <button id="send-btn" class="send-btn" disabled title="发送" aria-label="发送">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none"
+             stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4.5 12h14M12 5.5 18.5 12 12 18.5"/>
+        </svg>
+      </button>
+    </footer>
+
+  </section>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+ 
+/* ============ 配置 ============ */
+  const API_URL = "http://127.0.0.1:8000/chat";
+
+  /* ============ DOM ============ */
+  const homeView = document.getElementById("view-home");
+  const chatView = document.getElementById("view-chat");
+  const chatBox  = document.getElementById("chat-box");
+  const inputEl  = document.getElementById("input-area");
+  const sendBtn  = document.getElementById("send-btn");
+  const enterBtn = document.getElementById("enter-btn");
+  const backBtn  = document.getElementById("back-btn");
+
+  /* ============ 状态 ============ */
+  let sending = false;
+  let greeted = false;
+
+  /* ============ 视图切换 ============ */
+  function showView(view) {
+    [homeView, chatView].forEach(v => v.classList.remove("active"));
+    view.classList.add("active");
+  }
+
+  enterBtn.addEventListener("click", () => {
+    showView(chatView);
+
+    // 首次进入时给一句欢迎语
+    if (!greeted) {
+      greeted = true;
+      appendMessage("ai", "ps：这是来自伟大的松壕先生制作的情感陪伴软件，桌宠浮窗仅是装饰，暂无与聊天内容进行联动功能");
+    }
+
+    requestAnimationFrame(() => {
+      scrollToBottom();
+      inputEl.focus();
+    });
+  });
+
+  backBtn.addEventListener("click", () => {
+    showView(homeView);
+  });
+
+  /* ============ 消息渲染 ============ */
+  function appendMessage(role, text, isError) {
+    const row = document.createElement("div");
+    row.className = "msg " + role;
+
+    if (role === "ai") {
+      const av = document.createElement("div");
+      av.className = "msg-avatar";
+      av.textContent = "AI";
+      row.appendChild(av);
+    }
+
+    const bubble = document.createElement("div");
+    bubble.className = "bubble" + (isError ? " error" : "");
+    bubble.textContent = text;      // 用 textContent，杜绝 HTML 注入
+
+    row.appendChild(bubble);
+    chatBox.appendChild(row);
+    scrollToBottom();
+    return row;
+  }
+
+  function showTyping() {
+    const row = document.createElement("div");
+    row.className = "msg ai";
+
+    const av = document.createElement("div");
+    av.className = "msg-avatar";
+    av.textContent = "AI";
+
+    const bubble = document.createElement("div");
+    bubble.className = "bubble typing";
+    bubble.innerHTML = "<span></span><span></span><span></span>";
+
+    row.appendChild(av);
+    row.appendChild(bubble);
+    chatBox.appendChild(row);
+    scrollToBottom();
+    return row;
+  }
+
+  function scrollToBottom() {
+    chatBox.scrollTop = chatBox.scrollHeight;
+  }
+
+  /* ============ 输入框 ============ */
+  function autoResize() {
+    inputEl.style.height = "auto";
+    inputEl.style.height = Math.min(inputEl.scrollHeight, 132) + "px";
+  }
+
+  function updateSendState() {
+    sendBtn.disabled = sending || inputEl.value.trim().length === 0;
+  }
+
+  inputEl.addEventListener("input", () => {
+    autoResize();
+    updateSendState();
+  });
+
+  inputEl.addEventListener("keydown", (e) => {
+    // 中文输入法拼写中的回车不发送
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  sendBtn.addEventListener("click", sendMessage);
+
+  /* ============ 发送逻辑 ============ */
+  async function sendMessage() {
+    const text = inputEl.value.trim();
+    if (!text || sending) return;
+
+    sending = true;
+    updateSendState();
+
+    appendMessage("user", text);
+
+    inputEl.value = "";
+    autoResize();
+    updateSendState();
+
+    const typingEl = showTyping();
+
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: text })
+      });
+
+      if (!res.ok) throw new Error("服务返回 HTTP " + res.status);
+
+      const data = await res.json();
+      typingEl.remove();
+      appendMessage("ai", (data && data.reply) ? data.reply : "（没有收到内容）");
+
+    } catch (err) {
+      typingEl.remove();
+      appendMessage("ai", "连接失败：" + err.message, true);
+      console.error(err);
+    } finally {
+      sending = false;
+      updateSendState();
+      inputEl.focus();
+    }
+  }
+
+  /* ============ 初始化 ============ */
+  updateSendState();
+  autoResize();
+
+})();
+</script>
+</body>
+</html>
+ 
